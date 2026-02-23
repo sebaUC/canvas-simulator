@@ -1,0 +1,994 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Canvas Simulator</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Lato:wght@300;400;700;900&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        fontFamily: { sans: ['Lato', 'Helvetica Neue', 'sans-serif'] },
+        extend: {
+          colors: {
+            canvas: {
+              nav: '#394B58',
+              navHover: '#2B3E4D',
+              navActive: '#0770A3',
+              bg: '#F5F5F5',
+              border: '#C7CDD1',
+              text: '#2D3B45',
+              textLight: '#6B7B8D',
+              blue: '#0770A3',
+              green: '#0B874B',
+              orange: '#FC5E13',
+              red: '#EE0612',
+              teal: '#06A3B7',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    [x-cloak] { display: none !important; }
+    .nav-icon { width: 28px; height: 28px; stroke-width: 1.5; }
+  </style>
+</head>
+<body class="bg-canvas-bg font-sans text-canvas-text min-h-screen" x-data="dashboard()" x-init="startPolling()">
+
+  <!-- ===== LANDING / WELCOME SCREEN ===== -->
+  <div x-show="section === 'welcome'" x-cloak class="min-h-screen flex flex-col items-center justify-center bg-white">
+    <div class="flex flex-col items-center max-w-lg mx-auto px-6 text-center">
+      <img src="/dashboard/static/canvas-stacked.webp" alt="Canvas by Instructure" class="w-48 mb-10">
+      <h1 class="text-2xl font-bold text-canvas-text mb-3">Canvas LMS API Simulator</h1>
+      <p class="text-canvas-textLight text-base mb-10 leading-relaxed">
+        Real student clickstream data served through Canvas-compatible REST endpoints.
+        Your backend can't tell it's not the real thing.
+      </p>
+      <button @click="section = 'overview'"
+              class="w-full max-w-xs bg-canvas-red hover:bg-red-700 text-white font-bold py-3 px-8 rounded transition text-sm tracking-wide">
+        Enter Dashboard
+      </button>
+      <p class="mt-6 text-xs text-canvas-textLight">
+        <span x-text="totalStudents"></span> students &middot;
+        <span x-text="formatNumber(totalViews)"></span> page views &middot;
+        <span x-text="courses"></span> courses
+      </p>
+    </div>
+  </div>
+
+  <!-- ===== MAIN APP (sidebar + content) ===== -->
+  <div x-show="section !== 'welcome'" class="flex min-h-screen">
+
+    <!-- ===== LEFT SIDEBAR ===== -->
+    <aside class="w-[100px] bg-canvas-nav flex flex-col items-center flex-shrink-0 z-20">
+      <!-- Canvas icon logo (white) -->
+      <div class="py-5 px-3">
+        <img src="/dashboard/static/canvas-logo-white.png" alt="Canvas" class="w-12 h-12">
+      </div>
+
+      <!-- Nav Items -->
+      <nav class="flex flex-col items-center gap-0.5 w-full mt-1">
+        <a @click.prevent="section = 'overview'" href="#"
+           class="flex flex-col items-center py-3 w-full text-white/60 hover:bg-canvas-navHover hover:text-white transition-all cursor-pointer"
+           :class="section === 'overview' && 'bg-canvas-navHover !text-white border-l-[3px] border-canvas-navActive'">
+          <svg class="nav-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-4 0a1 1 0 01-1-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 01-1 1h-2"/>
+          </svg>
+          <span class="text-[11px] mt-1 font-medium">Dashboard</span>
+        </a>
+
+        <a @click.prevent="section = 'data'" href="#"
+           class="flex flex-col items-center py-3 w-full text-white/60 hover:bg-canvas-navHover hover:text-white transition-all cursor-pointer"
+           :class="section === 'data' && 'bg-canvas-navHover !text-white border-l-[3px] border-canvas-navActive'">
+          <svg class="nav-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 7v10c0 2 3.5 3 8 3s8-1 8-3V7M4 7c0 2 3.5 3 8 3s8-1 8-3M4 7c0-2 3.5-3 8-3s8 1 8 3"/>
+          </svg>
+          <span class="text-[11px] mt-1 font-medium">Data</span>
+        </a>
+
+        <a @click.prevent="section = 'api'" href="#"
+           class="flex flex-col items-center py-3 w-full text-white/60 hover:bg-canvas-navHover hover:text-white transition-all cursor-pointer"
+           :class="section === 'api' && 'bg-canvas-navHover !text-white border-l-[3px] border-canvas-navActive'">
+          <svg class="nav-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
+          </svg>
+          <span class="text-[11px] mt-1 font-medium">API</span>
+        </a>
+
+        <a @click.prevent="section = 'logs'" href="#"
+           class="flex flex-col items-center py-3 w-full text-white/60 hover:bg-canvas-navHover hover:text-white transition-all cursor-pointer"
+           :class="section === 'logs' && 'bg-canvas-navHover !text-white border-l-[3px] border-canvas-navActive'">
+          <svg class="nav-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01"/>
+          </svg>
+          <span class="text-[11px] mt-1 font-medium">Logs</span>
+        </a>
+
+        <a @click.prevent="section = 'system'" href="#"
+           class="flex flex-col items-center py-3 w-full text-white/60 hover:bg-canvas-navHover hover:text-white transition-all cursor-pointer"
+           :class="section === 'system' && 'bg-canvas-navHover !text-white border-l-[3px] border-canvas-navActive'">
+          <svg class="nav-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.066 2.573c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.573 1.066c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.066-2.573c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/>
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+          </svg>
+          <span class="text-[11px] mt-1 font-medium">System</span>
+        </a>
+      </nav>
+
+      <!-- Bottom: status -->
+      <div class="mt-auto w-full flex flex-col items-center pb-5 gap-3">
+        <div class="flex items-center gap-1.5">
+          <div class="w-2.5 h-2.5 rounded-full animate-pulse"
+               :class="status === 'running' ? 'bg-green-400' : status === 'reset' ? 'bg-yellow-400' : 'bg-gray-400'"></div>
+          <span class="text-[10px] text-white/50" x-text="status === 'running' ? 'Live' : 'Paused'"></span>
+        </div>
+        <span class="text-[9px] text-white/30" x-text="lastUpdate"></span>
+      </div>
+    </aside>
+
+    <!-- ===== MAIN AREA ===== -->
+    <div class="flex-1 flex flex-col min-w-0">
+
+      <!-- Top Bar -->
+      <header class="h-[52px] bg-white border-b border-canvas-border flex items-center justify-between px-6 flex-shrink-0">
+        <div class="flex items-center gap-4">
+          <h1 class="text-lg font-bold text-canvas-text">Simulator Dashboard</h1>
+          <span class="text-sm text-canvas-textLight" x-text="'Day ' + elapsedDays + ' / ' + semesterPct + '%'"></span>
+        </div>
+        <div class="flex items-center gap-3">
+          <!-- Canvas red logo -->
+          <img src="/dashboard/static/canvas-logo-red.png" alt="Canvas" class="h-5">
+          <div class="w-px h-6 bg-canvas-border"></div>
+
+          <!-- Simulation Controls: Start / Pause / Reset -->
+          <div class="flex items-center gap-2">
+            <!-- Start button (shown when paused) -->
+            <button x-show="status === 'paused'" @click="startSim()"
+                    class="flex items-center gap-1.5 bg-canvas-green hover:bg-green-700 text-white font-bold px-4 py-1.5 rounded text-xs transition">
+              <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+              Start
+            </button>
+
+            <!-- Pause button (shown when running) -->
+            <button x-show="status === 'running'" @click="pauseSim()"
+                    class="flex items-center gap-1.5 bg-canvas-orange hover:bg-orange-600 text-white font-bold px-4 py-1.5 rounded text-xs transition">
+              <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24"><path d="M6 4h4v16H6zm8 0h4v16h-4z"/></svg>
+              Pause
+            </button>
+
+            <!-- Reset button -->
+            <button @click="resetSim()"
+                    class="flex items-center gap-1.5 border border-canvas-border rounded px-3 py-1.5 text-xs text-canvas-red font-semibold hover:bg-red-50 transition">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+              Reset
+            </button>
+          </div>
+
+          <div class="w-px h-6 bg-canvas-border"></div>
+
+          <!-- Time Jump: presets + custom date -->
+          <div class="flex items-center gap-1.5">
+            <span class="text-[10px] text-canvas-textLight mr-1">Jump to:</span>
+            <div class="flex items-center border border-canvas-border rounded overflow-hidden text-xs">
+              <button @click="jumpTo('1w')" class="px-2.5 py-1.5 hover:bg-gray-100 border-r border-canvas-border transition">1W</button>
+              <button @click="jumpTo('1m')" class="px-2.5 py-1.5 hover:bg-gray-100 border-r border-canvas-border transition">1M</button>
+              <button @click="jumpTo('mid')" class="px-2.5 py-1.5 hover:bg-gray-100 border-r border-canvas-border transition">Mid</button>
+              <button @click="jumpTo('end')" class="px-2.5 py-1.5 hover:bg-gray-100 transition">End</button>
+            </div>
+
+            <!-- Custom date picker -->
+            <div class="relative" x-data="{ open: false }">
+              <button @click="open = !open" class="border border-canvas-border rounded px-2.5 py-1.5 text-xs hover:bg-gray-100 transition flex items-center gap-1">
+                <svg class="w-3.5 h-3.5 text-canvas-textLight" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                Date
+              </button>
+              <div x-show="open" @click.away="open = false" x-cloak
+                   class="absolute right-0 mt-2 bg-white rounded-lg shadow-lg border border-canvas-border p-3 z-50 w-52">
+                <label class="text-xs text-canvas-textLight block mb-1.5">Jump to historical date</label>
+                <input type="date" x-model="customDate" class="w-full text-sm border border-canvas-border rounded px-2 py-1.5 focus:outline-none focus:border-canvas-blue">
+                <button @click="jumpToCustom(); open = false"
+                        class="mt-2 w-full bg-canvas-blue text-white text-xs font-semibold py-1.5 rounded hover:bg-blue-700 transition">
+                  Apply
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <!-- Content Area -->
+      <main class="flex-1 overflow-auto p-6">
+
+        <!-- ===== OVERVIEW SECTION ===== -->
+        <div x-show="section === 'overview'" x-cloak>
+          <div class="bg-white rounded border border-canvas-border mb-5">
+            <div class="px-5 py-3 border-b border-canvas-border">
+              <h2 class="text-sm font-bold">Semester Timeline</h2>
+            </div>
+            <div class="p-5">
+              <div class="flex items-center gap-4 mb-3">
+                <div class="flex-1">
+                  <div class="w-full bg-gray-200 rounded-full h-3 overflow-hidden">
+                    <div class="bg-canvas-blue h-3 rounded-full transition-all duration-1000" :style="'width: ' + semesterPct + '%'"></div>
+                  </div>
+                </div>
+                <span class="text-sm font-bold text-canvas-blue" x-text="semesterPct + '%'"></span>
+              </div>
+              <div class="flex justify-between text-xs text-canvas-textLight">
+                <span>Mar 1, 2023</span>
+                <span class="font-semibold text-canvas-text" x-text="historicalNow ? historicalNow.slice(0, 10) : '—'"></span>
+                <span>Jul 31, 2023</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-5">
+            <div class="bg-white rounded border border-canvas-border overflow-hidden">
+              <div class="h-1 bg-canvas-blue"></div>
+              <div class="p-4">
+                <p class="text-xs text-canvas-textLight">Elapsed Days</p>
+                <p class="text-2xl font-black mt-1" x-text="elapsedDays"></p>
+              </div>
+            </div>
+            <div class="bg-white rounded border border-canvas-border overflow-hidden">
+              <div class="h-1 bg-canvas-teal"></div>
+              <div class="p-4">
+                <p class="text-xs text-canvas-textLight">Students</p>
+                <p class="text-2xl font-black mt-1" x-text="totalStudents"></p>
+              </div>
+            </div>
+            <div class="bg-white rounded border border-canvas-border overflow-hidden">
+              <div class="h-1 bg-canvas-green"></div>
+              <div class="p-4">
+                <p class="text-xs text-canvas-textLight">Visible Views</p>
+                <p class="text-2xl font-black mt-1" x-text="formatNumber(visibleViews)"></p>
+              </div>
+            </div>
+            <div class="bg-white rounded border border-canvas-border overflow-hidden">
+              <div class="h-1 bg-canvas-orange"></div>
+              <div class="p-4">
+                <p class="text-xs text-canvas-textLight">Requests / hr</p>
+                <p class="text-2xl font-black mt-1" x-text="requestsLastHour"></p>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div class="bg-white rounded border border-canvas-border">
+              <div class="px-5 py-3 border-b border-canvas-border flex items-center justify-between">
+                <h2 class="text-sm font-bold">API Activity</h2>
+                <span class="text-xs text-canvas-textLight" x-text="formatNumber(requestsTotal) + ' total'"></span>
+              </div>
+              <div class="p-4 space-y-3">
+                <template x-for="ep in sortedEndpoints" :key="ep.name">
+                  <div>
+                    <div class="flex items-center justify-between mb-1">
+                      <span class="text-xs text-canvas-textLight truncate max-w-[260px]" x-text="ep.name"></span>
+                      <span class="text-xs font-semibold ml-2" x-text="formatNumber(ep.count)"></span>
+                    </div>
+                    <div class="w-full bg-gray-100 rounded-full h-2 overflow-hidden">
+                      <div class="bg-canvas-blue h-2 rounded-full transition-all duration-500" :style="'width: ' + ep.pct + '%'"></div>
+                    </div>
+                  </div>
+                </template>
+                <p x-show="sortedEndpoints.length === 0" class="text-sm text-canvas-textLight py-4 text-center">No requests yet</p>
+              </div>
+            </div>
+
+            <div class="bg-white rounded border border-canvas-border">
+              <div class="px-5 py-3 border-b border-canvas-border">
+                <h2 class="text-sm font-bold">Status</h2>
+              </div>
+              <div class="divide-y divide-canvas-border">
+                <div class="px-5 py-3 flex items-center justify-between">
+                  <span class="text-sm text-canvas-textLight">Simulation</span>
+                  <span class="inline-flex items-center gap-1.5 text-sm font-semibold"
+                        :class="status === 'running' ? 'text-canvas-green' : 'text-canvas-orange'">
+                    <span class="w-2 h-2 rounded-full" :class="status === 'running' ? 'bg-canvas-green' : 'bg-canvas-orange'"></span>
+                    <span x-text="status === 'running' ? 'Running' : 'Paused'"></span>
+                  </span>
+                </div>
+                <div class="px-5 py-3 flex items-center justify-between">
+                  <span class="text-sm text-canvas-textLight">Courses</span>
+                  <span class="text-sm font-semibold" x-text="courses"></span>
+                </div>
+                <div class="px-5 py-3 flex items-center justify-between">
+                  <span class="text-sm text-canvas-textLight">Avg Response</span>
+                  <span class="text-sm font-semibold" x-text="avgResponseMs + ' ms'"></span>
+                </div>
+                <div class="px-5 py-3 flex items-center justify-between">
+                  <span class="text-sm text-canvas-textLight">Errors</span>
+                  <span class="text-sm font-semibold" :class="errorsTotal > 0 ? 'text-canvas-red' : 'text-canvas-green'"
+                        x-text="errorsTotal + ' total / ' + errorsLastHour + ' last hr'"></span>
+                </div>
+                <div class="px-5 py-3 flex items-center justify-between">
+                  <span class="text-sm text-canvas-textLight">Memory</span>
+                  <div class="flex items-center gap-2">
+                    <div class="w-24 bg-gray-200 rounded-full h-2 overflow-hidden">
+                      <div class="h-2 rounded-full transition-all duration-500"
+                           :class="rssMb > 400 ? 'bg-canvas-red' : rssMb > 300 ? 'bg-canvas-orange' : 'bg-canvas-green'"
+                           :style="'width: ' + Math.min(100, rssMb / 512 * 100) + '%'"></div>
+                    </div>
+                    <span class="text-xs font-semibold" x-text="rssMb + ' MB'"></span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ===== DATA SECTION ===== -->
+        <div x-show="section === 'data'" x-cloak x-data="studentList()">
+          <!-- Overview cards -->
+          <div class="bg-white rounded border border-canvas-border mb-5">
+            <div class="px-5 py-3 border-b border-canvas-border">
+              <h2 class="text-sm font-bold">Data Overview</h2>
+            </div>
+            <div class="p-6">
+              <div class="grid grid-cols-2 lg:grid-cols-3 gap-y-6 gap-x-8">
+                <div>
+                  <p class="text-xs text-canvas-textLight uppercase tracking-wider mb-1">Students</p>
+                  <p class="text-3xl font-black" x-text="$data.totalStudents"></p>
+                </div>
+                <div>
+                  <p class="text-xs text-canvas-textLight uppercase tracking-wider mb-1">Courses</p>
+                  <p class="text-3xl font-black" x-text="$data.courses"></p>
+                </div>
+                <div>
+                  <p class="text-xs text-canvas-textLight uppercase tracking-wider mb-1">Total Page Views</p>
+                  <p class="text-3xl font-black" x-text="$data.formatNumber($data.totalViews)"></p>
+                </div>
+                <div>
+                  <p class="text-xs text-canvas-textLight uppercase tracking-wider mb-1">Visible Page Views</p>
+                  <p class="text-3xl font-black text-canvas-blue" x-text="$data.formatNumber($data.visibleViews)"></p>
+                </div>
+                <div>
+                  <p class="text-xs text-canvas-textLight uppercase tracking-wider mb-1">Visible %</p>
+                  <p class="text-3xl font-black text-canvas-blue" x-text="$data.visiblePct + '%'"></p>
+                </div>
+                <div>
+                  <p class="text-xs text-canvas-textLight uppercase tracking-wider mb-1">Latest Visible Event</p>
+                  <p class="text-sm font-semibold mt-1" x-text="$data.latestEvent || '—'"></p>
+                </div>
+              </div>
+              <div class="mt-8 pt-6 border-t border-canvas-border">
+                <div class="flex items-center justify-between mb-2">
+                  <span class="text-xs text-canvas-textLight">Data revealed by time gate</span>
+                  <span class="text-xs font-semibold" x-text="$data.visiblePct + '% visible'"></span>
+                </div>
+                <div class="w-full bg-gray-100 rounded-full h-4 overflow-hidden">
+                  <div class="bg-gradient-to-r from-canvas-blue to-canvas-teal h-4 rounded-full transition-all duration-1000"
+                       :style="'width: ' + $data.visiblePct + '%'"></div>
+                </div>
+                <div class="flex justify-between text-[10px] text-canvas-textLight mt-1">
+                  <span x-text="$data.formatNumber($data.visibleViews) + ' visible'"></span>
+                  <span x-text="$data.formatNumber($data.totalViews) + ' total'"></span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Student List (collapsible) -->
+          <div class="bg-white rounded border border-canvas-border">
+            <div class="px-5 py-3 border-b border-canvas-border flex items-center justify-between cursor-pointer"
+                 @click="expanded = !expanded; if(expanded && students.length === 0) fetchStudents()">
+              <div class="flex items-center gap-2">
+                <svg class="w-4 h-4 text-canvas-textLight transition-transform duration-200" :class="expanded && 'rotate-90'"
+                     fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
+                </svg>
+                <h2 class="text-sm font-bold">Student Activity</h2>
+              </div>
+              <span class="text-xs text-canvas-textLight" x-text="stTotal + ' students'"></span>
+            </div>
+
+            <div x-show="expanded" x-cloak>
+              <!-- Search + sort controls -->
+              <div class="px-5 py-3 border-b border-canvas-border flex items-center gap-3">
+                <div class="relative flex-1 max-w-xs">
+                  <svg class="w-4 h-4 text-canvas-textLight absolute left-2.5 top-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+                  </svg>
+                  <input type="text" placeholder="Search by ID, email, or course..."
+                         x-model.debounce.400ms="stSearch"
+                         @input="stPage = 1; fetchStudents()"
+                         class="w-full text-xs border border-canvas-border rounded pl-8 pr-3 py-1.5 focus:outline-none focus:border-canvas-blue">
+                </div>
+                <select x-model="stSortBy" @change="stPage = 1; fetchStudents()"
+                        class="text-xs border border-canvas-border rounded px-2 py-1.5 focus:outline-none focus:border-canvas-blue">
+                  <option value="user_id">Sort: Student ID</option>
+                  <option value="page_views">Sort: Page Views</option>
+                  <option value="participations">Sort: Participations</option>
+                  <option value="grade">Sort: Grade</option>
+                  <option value="course">Sort: Course</option>
+                </select>
+                <button @click="stSortDir = stSortDir === 'asc' ? 'desc' : 'asc'; stPage = 1; fetchStudents()"
+                        class="border border-canvas-border rounded px-2 py-1.5 text-xs hover:bg-gray-50 transition">
+                  <span x-text="stSortDir === 'asc' ? '↑ Asc' : '↓ Desc'"></span>
+                </button>
+              </div>
+
+              <!-- Loading -->
+              <div x-show="stLoading" class="px-5 py-8 text-center">
+                <span class="text-sm text-canvas-textLight">Loading students...</span>
+              </div>
+
+              <!-- Table -->
+              <div x-show="!stLoading" class="overflow-x-auto">
+                <table class="w-full text-sm">
+                  <thead>
+                    <tr class="border-b border-canvas-border bg-gray-50/50">
+                      <th class="text-left px-5 py-2 text-xs font-semibold text-canvas-textLight uppercase tracking-wider">Student ID</th>
+                      <th class="text-left px-3 py-2 text-xs font-semibold text-canvas-textLight uppercase tracking-wider">Course</th>
+                      <th class="text-right px-3 py-2 text-xs font-semibold text-canvas-textLight uppercase tracking-wider">Grade</th>
+                      <th class="text-right px-3 py-2 text-xs font-semibold text-canvas-textLight uppercase tracking-wider">Page Views</th>
+                      <th class="text-right px-3 py-2 text-xs font-semibold text-canvas-textLight uppercase tracking-wider">Participations</th>
+                      <th class="text-center px-3 py-2 text-xs font-semibold text-canvas-textLight uppercase tracking-wider">Data</th>
+                      <th class="text-left px-5 py-2 text-xs font-semibold text-canvas-textLight uppercase tracking-wider">Latest Event</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-canvas-border">
+                    <template x-for="s in students" :key="s.uid + '_' + s.course_id">
+                      <tr class="hover:bg-gray-50/50 transition">
+                        <td class="px-5 py-2.5">
+                          <span class="font-semibold text-canvas-blue" x-text="s.uid"></span>
+                          <p class="text-[10px] text-canvas-textLight truncate max-w-[180px]" x-text="s.email"></p>
+                        </td>
+                        <td class="px-3 py-2.5">
+                          <code class="text-xs bg-gray-50 px-1.5 py-0.5 rounded border border-canvas-border" x-text="s.sigla"></code>
+                        </td>
+                        <td class="px-3 py-2.5 text-right">
+                          <span class="font-semibold"
+                                :class="s.grade >= 4 ? 'text-canvas-green' : s.grade ? 'text-canvas-red' : 'text-canvas-textLight'"
+                                x-text="s.grade ? s.grade.toFixed(1) : '—'"></span>
+                        </td>
+                        <td class="px-3 py-2.5 text-right">
+                          <span class="font-semibold" x-text="s.page_views.toLocaleString()"></span>
+                        </td>
+                        <td class="px-3 py-2.5 text-right">
+                          <span class="font-semibold" x-text="s.participations"></span>
+                        </td>
+                        <td class="px-3 py-2.5 text-center">
+                          <span class="inline-block w-2 h-2 rounded-full"
+                                :class="s.has_parquet ? 'bg-canvas-green' : 'bg-gray-300'"
+                                :title="s.has_parquet ? 'Has parquet data' : 'No parquet file'"></span>
+                        </td>
+                        <td class="px-5 py-2.5 text-xs text-canvas-textLight" x-text="s.latest_event ? s.latest_event.slice(0, 16) : '—'"></td>
+                      </tr>
+                    </template>
+                  </tbody>
+                </table>
+                <p x-show="students.length === 0 && !stLoading" class="px-5 py-6 text-sm text-canvas-textLight text-center">No students found</p>
+              </div>
+
+              <!-- Pagination -->
+              <div x-show="stTotalPages > 1" class="px-5 py-3 border-t border-canvas-border flex items-center justify-between">
+                <span class="text-xs text-canvas-textLight" x-text="'Page ' + stPage + ' of ' + stTotalPages + ' (' + stTotal + ' students)'"></span>
+                <div class="flex items-center gap-1">
+                  <button @click="stPage = 1; fetchStudents()" :disabled="stPage <= 1"
+                          class="px-2 py-1 text-xs border border-canvas-border rounded hover:bg-gray-50 disabled:opacity-30 disabled:cursor-not-allowed transition">
+                    First
+                  </button>
+                  <button @click="stPage--; fetchStudents()" :disabled="stPage <= 1"
+                          class="px-2 py-1 text-xs border border-canvas-border rounded hover:bg-gray-50 disabled:opacity-30 disabled:cursor-not-allowed transition">
+                    Prev
+                  </button>
+                  <template x-for="p in pageNumbers()" :key="p">
+                    <button @click="stPage = p; fetchStudents()"
+                            class="px-2.5 py-1 text-xs border rounded transition"
+                            :class="p === stPage ? 'bg-canvas-blue text-white border-canvas-blue' : 'border-canvas-border hover:bg-gray-50'">
+                      <span x-text="p"></span>
+                    </button>
+                  </template>
+                  <button @click="stPage++; fetchStudents()" :disabled="stPage >= stTotalPages"
+                          class="px-2 py-1 text-xs border border-canvas-border rounded hover:bg-gray-50 disabled:opacity-30 disabled:cursor-not-allowed transition">
+                    Next
+                  </button>
+                  <button @click="stPage = stTotalPages; fetchStudents()" :disabled="stPage >= stTotalPages"
+                          class="px-2 py-1 text-xs border border-canvas-border rounded hover:bg-gray-50 disabled:opacity-30 disabled:cursor-not-allowed transition">
+                    Last
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ===== API SECTION ===== -->
+        <div x-show="section === 'api'" x-cloak>
+          <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-5">
+            <div class="bg-white rounded border border-canvas-border p-4">
+              <p class="text-xs text-canvas-textLight">Total Requests</p>
+              <p class="text-2xl font-black mt-1" x-text="formatNumber(requestsTotal)"></p>
+            </div>
+            <div class="bg-white rounded border border-canvas-border p-4">
+              <p class="text-xs text-canvas-textLight">Last Hour</p>
+              <p class="text-2xl font-black mt-1" x-text="requestsLastHour"></p>
+            </div>
+            <div class="bg-white rounded border border-canvas-border p-4">
+              <p class="text-xs text-canvas-textLight">Errors</p>
+              <p class="text-2xl font-black mt-1" :class="errorsTotal > 0 ? 'text-canvas-red' : ''" x-text="errorsTotal"></p>
+            </div>
+            <div class="bg-white rounded border border-canvas-border p-4">
+              <p class="text-xs text-canvas-textLight">Avg Response</p>
+              <p class="text-2xl font-black mt-1" x-text="avgResponseMs + ' ms'"></p>
+            </div>
+          </div>
+          <div class="bg-white rounded border border-canvas-border">
+            <div class="px-5 py-3 border-b border-canvas-border">
+              <h2 class="text-sm font-bold">Endpoints</h2>
+            </div>
+            <div class="divide-y divide-canvas-border">
+              <template x-for="ep in sortedEndpoints" :key="ep.name">
+                <div class="px-5 py-3 flex items-center gap-4">
+                  <code class="text-xs bg-gray-50 px-2 py-1 rounded border border-canvas-border text-canvas-text font-mono flex-shrink-0 min-w-[300px]" x-text="ep.name"></code>
+                  <div class="flex-1 bg-gray-100 rounded-full h-2.5 overflow-hidden">
+                    <div class="bg-canvas-blue h-2.5 rounded-full transition-all duration-500" :style="'width: ' + ep.pct + '%'"></div>
+                  </div>
+                  <span class="text-sm font-bold w-20 text-right" x-text="formatNumber(ep.count)"></span>
+                </div>
+              </template>
+              <p x-show="sortedEndpoints.length === 0" class="px-5 py-8 text-sm text-canvas-textLight text-center">
+                No API requests recorded yet. Try hitting an endpoint.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <!-- ===== LOGS SECTION ===== -->
+        <div x-show="section === 'logs'" x-cloak x-data="syncLogs()">
+
+          <!-- Take Snapshot button + latest summary -->
+          <div class="bg-white rounded border border-canvas-border mb-5">
+            <div class="px-5 py-3 border-b border-canvas-border flex items-center justify-between">
+              <h2 class="text-sm font-bold">Sync Snapshots</h2>
+              <button @click="takeSnapshot()"
+                      :disabled="snapshotLoading"
+                      class="flex items-center gap-1.5 bg-canvas-blue hover:bg-blue-700 text-white font-bold px-4 py-1.5 rounded text-xs transition disabled:opacity-50">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/>
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/>
+                </svg>
+                <span x-text="snapshotLoading ? 'Computing...' : 'Take Snapshot'"></span>
+              </button>
+            </div>
+
+            <!-- Latest snapshot summary -->
+            <template x-if="latest">
+              <div class="p-5">
+                <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
+                  <div class="bg-canvas-bg rounded-lg p-3 text-center">
+                    <p class="text-[10px] text-canvas-textLight uppercase tracking-wider">New Views</p>
+                    <p class="text-2xl font-black mt-1"
+                       :class="latest.delta_views > 0 ? 'text-canvas-green' : ''"
+                       x-text="'+' + latest.delta_views.toLocaleString()"></p>
+                  </div>
+                  <div class="bg-canvas-bg rounded-lg p-3 text-center">
+                    <p class="text-[10px] text-canvas-textLight uppercase tracking-wider">New Participations</p>
+                    <p class="text-2xl font-black mt-1"
+                       :class="latest.delta_participations > 0 ? 'text-canvas-green' : ''"
+                       x-text="'+' + latest.delta_participations.toLocaleString()"></p>
+                  </div>
+                  <div class="bg-canvas-bg rounded-lg p-3 text-center">
+                    <p class="text-[10px] text-canvas-textLight uppercase tracking-wider">Students Active</p>
+                    <p class="text-2xl font-black mt-1" x-text="latest.delta_students"></p>
+                  </div>
+                  <div class="bg-canvas-bg rounded-lg p-3 text-center">
+                    <p class="text-[10px] text-canvas-textLight uppercase tracking-wider">Total Visible</p>
+                    <p class="text-2xl font-black mt-1 text-canvas-blue" x-text="latest.total_views.toLocaleString()"></p>
+                  </div>
+                </div>
+                <div class="flex items-center gap-4 text-xs text-canvas-textLight">
+                  <span>Snapshot #<span x-text="latest.id"></span></span>
+                  <span>Historical: <code class="bg-gray-50 px-1 rounded" x-text="latest.historical_now?.slice(0, 19)"></code></span>
+                  <span>Taken: <span x-text="new Date(latest.taken_at).toLocaleString()"></span></span>
+                </div>
+              </div>
+            </template>
+
+            <div x-show="!latest" class="p-8 text-center text-sm text-canvas-textLight">
+              No snapshots yet. Click "Take Snapshot" to capture the current state.
+            </div>
+          </div>
+
+          <!-- Snapshot History -->
+          <div class="bg-white rounded border border-canvas-border">
+            <div class="px-5 py-3 border-b border-canvas-border flex items-center justify-between">
+              <h2 class="text-sm font-bold">Snapshot History</h2>
+              <span class="text-xs text-canvas-textLight" x-text="snapshots.length + ' snapshots'"></span>
+            </div>
+
+            <div x-show="snapshots.length === 0" class="p-8 text-center text-sm text-canvas-textLight">
+              No snapshots recorded yet.
+            </div>
+
+            <div class="divide-y divide-canvas-border">
+              <template x-for="snap in snapshots" :key="snap.id">
+                <div>
+                  <!-- Snapshot row (clickable) -->
+                  <div class="px-5 py-3 flex items-center gap-4 cursor-pointer hover:bg-gray-50/50 transition"
+                       @click="expandedSnap === snap.id ? expandedSnap = null : expandedSnap = snap.id">
+                    <div class="flex items-center gap-2 min-w-0">
+                      <svg class="w-4 h-4 text-canvas-textLight transition-transform duration-200 flex-shrink-0"
+                           :class="expandedSnap === snap.id && 'rotate-90'"
+                           fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
+                      </svg>
+                      <span class="text-xs font-bold text-canvas-blue">#<span x-text="snap.id"></span></span>
+                      <code class="text-[11px] text-canvas-textLight bg-gray-50 px-1.5 py-0.5 rounded" x-text="snap.historical_now?.slice(0, 16)"></code>
+                    </div>
+                    <div class="flex items-center gap-4 ml-auto text-xs">
+                      <span class="font-semibold" :class="snap.delta_views > 0 ? 'text-canvas-green' : 'text-canvas-textLight'">
+                        <span x-text="(snap.delta_views > 0 ? '+' : '') + snap.delta_views.toLocaleString()"></span> views
+                      </span>
+                      <span class="font-semibold" :class="snap.delta_participations > 0 ? 'text-canvas-green' : 'text-canvas-textLight'">
+                        <span x-text="(snap.delta_participations > 0 ? '+' : '') + snap.delta_participations.toLocaleString()"></span> parts
+                      </span>
+                      <span class="text-canvas-textLight">
+                        <span x-text="snap.delta_students"></span> students
+                      </span>
+                      <span class="text-canvas-textLight" x-text="new Date(snap.taken_at).toLocaleTimeString()"></span>
+                    </div>
+                  </div>
+
+                  <!-- Expanded: per-student breakdown -->
+                  <div x-show="expandedSnap === snap.id" x-cloak class="border-t border-canvas-border bg-gray-50/30">
+                    <!-- Summary bar -->
+                    <div class="px-5 py-2 bg-canvas-bg flex items-center gap-6 text-xs border-b border-canvas-border">
+                      <span class="text-canvas-textLight">Total visible: <strong x-text="snap.total_views.toLocaleString()"></strong> views</span>
+                      <span class="text-canvas-textLight">Total participations: <strong x-text="snap.total_participations.toLocaleString()"></strong></span>
+                      <span class="text-canvas-textLight">Active students: <strong x-text="snap.active_students"></strong></span>
+                    </div>
+
+                    <!-- Student deltas table -->
+                    <div x-show="snap.student_deltas && snap.student_deltas.length > 0" class="overflow-x-auto">
+                      <table class="w-full text-xs">
+                        <thead>
+                          <tr class="border-b border-canvas-border">
+                            <th class="text-left px-5 py-2 font-semibold text-canvas-textLight uppercase tracking-wider">Student ID</th>
+                            <th class="text-right px-3 py-2 font-semibold text-canvas-textLight uppercase tracking-wider">New Views</th>
+                            <th class="text-right px-3 py-2 font-semibold text-canvas-textLight uppercase tracking-wider">New Parts</th>
+                            <th class="text-right px-3 py-2 font-semibold text-canvas-textLight uppercase tracking-wider">Total Views</th>
+                            <th class="text-right px-5 py-2 font-semibold text-canvas-textLight uppercase tracking-wider">Total Parts</th>
+                          </tr>
+                        </thead>
+                        <tbody class="divide-y divide-canvas-border">
+                          <template x-for="st in snap.student_deltas.slice(0, showAllStudents === snap.id ? 999 : 20)" :key="st.user_id">
+                            <tr class="hover:bg-white transition">
+                              <td class="px-5 py-1.5">
+                                <span class="font-semibold text-canvas-blue" x-text="st.user_id"></span>
+                              </td>
+                              <td class="px-3 py-1.5 text-right">
+                                <span class="font-bold text-canvas-green" x-text="'+' + st.delta_views.toLocaleString()"></span>
+                              </td>
+                              <td class="px-3 py-1.5 text-right">
+                                <span class="font-bold" :class="st.delta_participations > 0 ? 'text-canvas-green' : 'text-canvas-textLight'"
+                                      x-text="'+' + st.delta_participations"></span>
+                              </td>
+                              <td class="px-3 py-1.5 text-right text-canvas-textLight" x-text="st.total_views.toLocaleString()"></td>
+                              <td class="px-5 py-1.5 text-right text-canvas-textLight" x-text="st.total_participations"></td>
+                            </tr>
+                          </template>
+                        </tbody>
+                      </table>
+                      <!-- Show more button -->
+                      <div x-show="snap.student_deltas.length > 20 && showAllStudents !== snap.id"
+                           class="px-5 py-2 border-t border-canvas-border text-center">
+                        <button @click="showAllStudents = snap.id"
+                                class="text-xs text-canvas-blue hover:underline">
+                          Show all <span x-text="snap.student_deltas.length"></span> students
+                        </button>
+                      </div>
+                    </div>
+
+                    <div x-show="!snap.student_deltas || snap.student_deltas.length === 0"
+                         class="px-5 py-4 text-xs text-canvas-textLight text-center">
+                      No student activity changes in this snapshot.
+                    </div>
+                  </div>
+                </div>
+              </template>
+            </div>
+          </div>
+        </div>
+
+        <!-- ===== SYSTEM SECTION ===== -->
+        <div x-show="section === 'system'" x-cloak>
+          <div class="bg-white rounded border border-canvas-border">
+            <div class="px-5 py-3 border-b border-canvas-border">
+              <h2 class="text-sm font-bold">System Info</h2>
+            </div>
+            <div class="divide-y divide-canvas-border">
+              <div class="px-5 py-4 flex items-center justify-between">
+                <span class="text-sm text-canvas-textLight">Status</span>
+                <span class="inline-flex items-center gap-2 text-sm font-semibold"
+                      :class="status === 'running' ? 'text-canvas-green' : 'text-canvas-orange'">
+                  <span class="w-2.5 h-2.5 rounded-full animate-pulse" :class="status === 'running' ? 'bg-canvas-green' : 'bg-canvas-orange'"></span>
+                  <span x-text="status === 'running' ? 'Running' : 'Paused'"></span>
+                </span>
+              </div>
+              <div class="px-5 py-4 flex items-center justify-between">
+                <span class="text-sm text-canvas-textLight">Simulation Now</span>
+                <code class="text-xs font-mono bg-gray-50 px-2 py-1 rounded border" x-text="simulationNow"></code>
+              </div>
+              <div class="px-5 py-4 flex items-center justify-between">
+                <span class="text-sm text-canvas-textLight">Historical Now</span>
+                <code class="text-xs font-mono bg-gray-50 px-2 py-1 rounded border" x-text="historicalNow"></code>
+              </div>
+              <div class="px-5 py-4 flex items-center justify-between">
+                <span class="text-sm text-canvas-textLight">Time Offset</span>
+                <span class="text-sm font-semibold" x-text="timeOffsetDays + ' days'"></span>
+              </div>
+              <div class="px-5 py-4">
+                <div class="flex items-center justify-between mb-2">
+                  <span class="text-sm text-canvas-textLight">Memory (RSS)</span>
+                  <span class="text-sm font-semibold" x-text="rssMb + ' / 512 MB'"></span>
+                </div>
+                <div class="w-full bg-gray-200 rounded-full h-3 overflow-hidden">
+                  <div class="h-3 rounded-full transition-all duration-500"
+                       :class="rssMb > 400 ? 'bg-canvas-red' : rssMb > 300 ? 'bg-canvas-orange' : 'bg-canvas-green'"
+                       :style="'width: ' + Math.min(100, rssMb / 512 * 100) + '%'"></div>
+                </div>
+              </div>
+              <div class="px-5 py-4 flex items-center justify-between">
+                <span class="text-sm text-canvas-textLight">Auto-refresh</span>
+                <span class="text-sm text-canvas-textLight">Every 5s</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </main>
+
+      <!-- Footer with gray Canvas logo -->
+      <footer class="h-12 border-t border-canvas-border bg-white flex items-center justify-center flex-shrink-0">
+        <img src="/dashboard/static/canvas-white.png" alt="Canvas" class="h-4 invert opacity-15">
+      </footer>
+
+    </div>
+  </div>
+
+  <script>
+    function dashboard() {
+      return {
+        section: 'welcome',
+        status: 'paused',
+        elapsedDays: 0,
+        semesterPct: 0,
+        historicalNow: '',
+        simulationNow: '',
+        timeOffsetDays: 0,
+        totalStudents: 0,
+        courses: 0,
+        totalViews: 0,
+        visibleViews: 0,
+        visiblePct: 0,
+        latestEvent: '',
+        requestsTotal: 0,
+        requestsLastHour: 0,
+        errorsTotal: 0,
+        errorsLastHour: 0,
+        avgResponseMs: 0,
+        endpointsHit: {},
+        rssMb: 0,
+        lastUpdate: '',
+        customDate: '',
+        pollInterval: null,
+
+        get sortedEndpoints() {
+          const entries = Object.entries(this.endpointsHit);
+          if (entries.length === 0) return [];
+          const maxCount = Math.max(...entries.map(([, c]) => c));
+          return entries
+            .sort((a, b) => b[1] - a[1])
+            .map(([name, count]) => ({
+              name,
+              count,
+              pct: maxCount > 0 ? (count / maxCount * 100) : 0,
+            }));
+        },
+
+        formatNumber(n) {
+          if (n == null) return '—';
+          if (n >= 1_000_000) return (n / 1_000_000).toFixed(1) + 'M';
+          if (n >= 1_000) return (n / 1_000).toFixed(1) + 'K';
+          return String(n);
+        },
+
+        async fetchStats() {
+          try {
+            const tokenParam = new URLSearchParams(window.location.search).get('token');
+            const url = '/dashboard/stats' + (tokenParam ? '?token=' + tokenParam : '');
+            const res = await fetch(url);
+            if (!res.ok) return;
+            const d = await res.json();
+
+            this.status = d.simulation?.status || 'unknown';
+            this.elapsedDays = d.simulation?.elapsed_days || 0;
+            this.semesterPct = d.simulation?.semester_progress_pct || 0;
+            this.historicalNow = d.simulation?.historical_now || '';
+            this.simulationNow = d.simulation?.simulation_now || '';
+            this.timeOffsetDays = d.simulation?.time_offset_days || 0;
+
+            this.totalStudents = d.data?.total_students || 0;
+            this.courses = d.data?.courses || 0;
+            this.totalViews = d.data?.total_page_views || 0;
+            this.visibleViews = d.data?.visible_page_views || 0;
+            this.visiblePct = d.data?.visible_pct || 0;
+            this.latestEvent = d.data?.latest_visible_event || '';
+
+            this.requestsTotal = d.api?.requests_total || 0;
+            this.requestsLastHour = d.api?.requests_last_hour || 0;
+            this.errorsTotal = d.api?.errors_total || 0;
+            this.errorsLastHour = d.api?.errors_last_hour || 0;
+            this.avgResponseMs = d.api?.avg_response_ms || 0;
+            this.endpointsHit = d.api?.endpoints_hit || {};
+
+            this.rssMb = d.memory?.rss_mb || 0;
+            this.lastUpdate = new Date().toLocaleTimeString();
+          } catch (e) {
+            console.error('Failed to fetch stats:', e);
+          }
+        },
+
+        startPolling() {
+          this.fetchStats();
+          this.pollInterval = setInterval(() => this.fetchStats(), 5000);
+        },
+
+        async startSim() {
+          const tokenParam = new URLSearchParams(window.location.search).get('token');
+          const url = '/dashboard/start' + (tokenParam ? '?token=' + tokenParam : '');
+          await fetch(url, { method: 'POST' });
+          this.fetchStats();
+        },
+
+        async pauseSim() {
+          const tokenParam = new URLSearchParams(window.location.search).get('token');
+          const url = '/dashboard/pause' + (tokenParam ? '?token=' + tokenParam : '');
+          await fetch(url, { method: 'POST' });
+          this.fetchStats();
+        },
+
+        async resetSim() {
+          if (!confirm('Reset simulation to t=0? All data will become invisible again.')) return;
+          const tokenParam = new URLSearchParams(window.location.search).get('token');
+          const url = '/dashboard/reset' + (tokenParam ? '?token=' + tokenParam : '');
+          await fetch(url, { method: 'POST' });
+          this.fetchStats();
+        },
+
+        async jumpTo(preset) {
+          const targets = {
+            '1w': '2023-03-08T00:00:00Z',
+            '1m': '2023-04-01T00:00:00Z',
+            'mid': '2023-05-15T00:00:00Z',
+            'end': '2023-07-31T00:00:00Z',
+          };
+          const target = targets[preset];
+          if (!target) return;
+          const tokenParam = new URLSearchParams(window.location.search).get('token');
+          const url = '/dashboard/set-time' + (tokenParam ? '?token=' + tokenParam : '');
+          await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ historical_now: target }),
+          });
+          this.fetchStats();
+        },
+
+        async jumpToCustom() {
+          if (!this.customDate) return;
+          const target = this.customDate + 'T00:00:00Z';
+          const tokenParam = new URLSearchParams(window.location.search).get('token');
+          const url = '/dashboard/set-time' + (tokenParam ? '?token=' + tokenParam : '');
+          await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ historical_now: target }),
+          });
+          this.fetchStats();
+        },
+      };
+    }
+
+    function syncLogs() {
+      return {
+        snapshots: [],
+        latest: null,
+        snapshotLoading: false,
+        expandedSnap: null,
+        showAllStudents: null,
+
+        async takeSnapshot() {
+          this.snapshotLoading = true;
+          try {
+            const tokenParam = new URLSearchParams(window.location.search).get('token');
+            const url = '/dashboard/snapshot' + (tokenParam ? '?token=' + tokenParam : '');
+            const res = await fetch(url, { method: 'POST' });
+            if (!res.ok) return;
+            await this.fetchSnapshots();
+          } catch (e) {
+            console.error('Failed to take snapshot:', e);
+          } finally {
+            this.snapshotLoading = false;
+          }
+        },
+
+        async fetchSnapshots() {
+          try {
+            const tokenParam = new URLSearchParams(window.location.search).get('token');
+            const url = '/dashboard/snapshots' + (tokenParam ? '?token=' + tokenParam : '');
+            const res = await fetch(url);
+            if (!res.ok) return;
+            const d = await res.json();
+            this.snapshots = d.snapshots || [];
+            this.latest = this.snapshots.length > 0 ? this.snapshots[0] : null;
+          } catch (e) {
+            console.error('Failed to fetch snapshots:', e);
+          }
+        },
+
+        init() {
+          this.fetchSnapshots();
+        },
+      };
+    }
+
+    function studentList() {
+      return {
+        expanded: false,
+        students: [],
+        stPage: 1,
+        stPerPage: 20,
+        stTotal: 0,
+        stTotalPages: 1,
+        stSearch: '',
+        stSortBy: 'user_id',
+        stSortDir: 'asc',
+        stLoading: false,
+
+        pageNumbers() {
+          const pages = [];
+          const start = Math.max(1, this.stPage - 2);
+          const end = Math.min(this.stTotalPages, this.stPage + 2);
+          for (let i = start; i <= end; i++) pages.push(i);
+          return pages;
+        },
+
+        async fetchStudents() {
+          this.stLoading = true;
+          try {
+            const tokenParam = new URLSearchParams(window.location.search).get('token');
+            const params = new URLSearchParams({
+              page: this.stPage,
+              per_page: this.stPerPage,
+              sort_by: this.stSortBy,
+              sort_dir: this.stSortDir,
+            });
+            if (this.stSearch) params.set('search', this.stSearch);
+            if (tokenParam) params.set('token', tokenParam);
+
+            const res = await fetch('/dashboard/students?' + params);
+            if (!res.ok) return;
+            const d = await res.json();
+
+            this.students = d.students || [];
+            this.stTotal = d.pagination?.total || 0;
+            this.stTotalPages = d.pagination?.total_pages || 1;
+          } catch (e) {
+            console.error('Failed to fetch students:', e);
+          } finally {
+            this.stLoading = false;
+          }
+        },
+      };
+    }
+  </script>
+</body>
+</html>
